@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { GoogleGenAI } from "@google/genai";
 import { prisma } from "@/app/lib/prisma";
+import { validateSql } from "@/app/lib/sqlGuard";
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
-const FORBIDDEN = /\b(DROP|DELETE|UPDATE|INSERT|ALTER|TRUNCATE|CREATE|GRANT|REVOKE)\b/i;
 
 export async function POST(req: Request) {
     let sql = "";
@@ -40,10 +40,12 @@ export async function POST(req: Request) {
       .trim()
       .replace(/;+$/, "");
 
-    // 3. Guardrail v0.1: hard-block anything that isn't a single SELECT
-    if (!/^(SELECT|WITH)\b/i.test(sql) || FORBIDDEN.test(sql) || sql.includes(";")) {
+    // 3. Guardrail v1.0 (AST): parse SQL, enforce single read-only SELECT, block SELECT INTO & nested mutations
+    const check = validateSql(sql);
+
+    if (!check.ok) {
       return NextResponse.json(
-        { error: "Blocked by safety guardrail: only single read-only SELECT queries are allowed.", sql },
+        { error: `Blocked ${check.reason}`, sql },
         { status: 403 }
       );
     }

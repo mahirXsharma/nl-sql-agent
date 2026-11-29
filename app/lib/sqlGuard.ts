@@ -23,8 +23,8 @@ function dfs(root: unknown): boolean {
     }
     return true;
 }
-export function validateSql(sql: string): { ok: true } | { ok: false; reason: string } {
-    
+export function validateSql(sql: string, allowedTables: Set<string>): { ok: true } | { ok: false; reason: string } {
+
     try {
         // a. extract the ast
         const out = parser.astify(sql, { database: "PostgresQL" });
@@ -44,6 +44,24 @@ export function validateSql(sql: string): { ok: true } | { ok: false; reason: st
         // d. walking the ast recursively to reject any nested node with type other than select
         const isSafe = dfs(ast);
         if (!isSafe) throw new Error("Malicious Query");
+
+        // extracting cte names -> coz these are allowed to be query
+        const cteNames = new Set((stmt.with ?? []).map((w) => w.name.value))
+        
+        // e. reject if the user tries to query a table which is not public
+        const tables = parser.tableList(sql, { database: "PostgresQL" });
+        for (const entry of tables) {
+            const [, schema, table] = entry.split("::");
+            if (schema === "null" && cteNames.has(table)) continue;
+
+            if (schema !== "null" && schema !== "public") {
+                throw new Error(`Access to schema "${schema}" is not allowed`);
+            }
+
+            if (allowedTables && !allowedTables.has(table)) {
+                throw new Error(`Access to table "${table}" is not allowed`);
+            }
+        }
 
         return { ok: true };
 

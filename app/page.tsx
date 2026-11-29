@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 
-type plan = {
+type Plan = {
   cost: number,
   estimatedRows: number,
   nodeType: string,
@@ -14,31 +14,35 @@ export default function Home() {
   const [sql, setSql] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [approval, setApproval] = useState(false);
+  const [cancelled, setCancelled] = useState(false);
 
-  const [plan, setPlan] = useState<plan | null>(null)
+  const [plan, setPlan] = useState<Plan | null>(null)
 
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!q.trim()) return;
-
+  async function runAsk(payload: { question: string } | { approvedSql: string }) {
+    setApproval(false);
     setLoading(true);
     setError("");
+    setCancelled(false);
+    setRows([]);
+    setPlan(null);
     setSql("");
 
     try {
       const res = await fetch("/api/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: q }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
 
       if (!res.ok) {
         setError(data.error || "Query failed");
         if (data.sql) setSql(data.sql);
-        setRows([]);
       } else {
+
+        if (data.needsApproval) setApproval(true);
+
         setSql(data.sql);
         setRows(data.rows);
         setPlan({
@@ -53,6 +57,17 @@ export default function Home() {
     } finally {
       setLoading(false);
     }
+
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!q.trim()) return;
+    runAsk({ question: q });
+  }
+
+  async function handleApproval() {
+    runAsk({ approvedSql: sql });
   }
   return (
     <div>
@@ -61,12 +76,12 @@ export default function Home() {
           {loading && <p className="mt-4">Thinking...</p>}
           {error && <p className="mt-4 text-red-400">{error}</p>}
 
-          {!loading && !error && sql && rows.length === 0 && (
+          {!loading && !error && !approval && !cancelled && sql && rows.length === 0 && (
             <div>
               No matching rows found
             </div>
           )}
-
+          {cancelled && <p className="mt-4 text-zinc-400">Query cancelled.</p>}
           {rows.length > 0 && (
             <table className="mt-4 border-collapse border">
               <thead>
@@ -101,17 +116,42 @@ export default function Home() {
               <pre className="mt-2 overflow-x-auto bg-zinc-900 p-3 text-sm text-green-400">
                 {sql}
               </pre>
-              <pre>
-                {plan && (
-                  <div className="mt-3 text-xs text-zinc-400">
-                    Est. Cost: {plan.cost} · Est. Rows: {plan.estimatedRows} · Node: {plan.nodeType}
-                  </div>
-                )}
-              </pre>
+              {plan && (
+                <div className="mt-3 text-xs text-zinc-400">
+                  Est. Cost: {plan.cost} · Est. Rows: {plan.estimatedRows} · Node: {plan.nodeType}
+                </div>
+              )}
 
             </details>
           )}
         </div>
+
+        {approval && (
+          <div className="mx-auto my-3 w-full max-w-xl rounded-lg border border-amber-500/40 bg-amber-950/30 p-4">
+            <p className="text-sm font-medium text-amber-300">
+              Heavy query detected — approval required
+            </p>
+            <p className="mt-1 text-xs text-zinc-300">
+              Est. Cost: {plan?.cost} · Est. Rows: {plan?.estimatedRows} · Node: {plan?.nodeType}
+            </p>
+            <div className="mt-3 flex gap-2">
+              <button
+                type="button"
+                onClick={handleApproval}
+                className="cursor-pointer rounded bg-amber-500 px-3 py-1.5 text-sm font-medium text-black hover:bg-amber-400"
+              >
+                Run Anyway
+              </button>
+              <button
+                type="button"
+                onClick={() => { setApproval(false); setCancelled(true) }}
+                className="cursor-pointer rounded border border-zinc-600 px-3 py-1.5 text-sm text-zinc-300 hover:bg-zinc-800"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
 
         <form className="flex justify-center p-4" onSubmit={(e) => handleSubmit(e)}>
           <input
@@ -121,7 +161,7 @@ export default function Home() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
-          <button>Submit</button>
+          <button disabled={loading}>Submit</button>
         </form>
       </div>
 

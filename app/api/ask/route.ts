@@ -51,7 +51,11 @@ export async function POST(req: Request) {
     }
 
     // 4. Run on Postgres & convert BigInt (from COUNT/SUM) so JSON.stringify doesn't blow up
-    const rawRows = await prisma.$queryRawUnsafe<Record<string, unknown>[]>(sql);
+    const rawRows = await prisma.$transaction(async (tx) =>{
+      await tx.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+      await tx.$executeRawUnsafe("SET LOCAL statement_timeout = '3000ms'");
+      return tx.$queryRawUnsafe<Record<string, unknown>[]>(sql);
+    })
     const rows = JSON.parse(
       JSON.stringify(rawRows, (_, val) => (typeof val === "bigint" ? Number(val) : val))
     );

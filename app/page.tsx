@@ -2,12 +2,21 @@
 
 import React, { useState } from "react";
 
+type plan = {
+  cost: number,
+  estimatedRows: number,
+  nodeType: string,
+}
+
 export default function Home() {
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<Record<string, unknown>[]>([]);
   const [sql, setSql] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  const [plan, setPlan] = useState<plan | null>(null)
+
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -32,6 +41,12 @@ export default function Home() {
       } else {
         setSql(data.sql);
         setRows(data.rows);
+        setPlan({
+          cost: data.cost,
+          estimatedRows: data.estimatedRows,
+          nodeType: data.nodeType,
+        });
+
       }
     } catch {
       setError("Network error talking to /api/ask");
@@ -45,6 +60,12 @@ export default function Home() {
         <div className="flex-1 overflow-y-auto p-6">
           {loading && <p className="mt-4">Thinking...</p>}
           {error && <p className="mt-4 text-red-400">{error}</p>}
+
+          {!loading && !error && sql && rows.length === 0 && (
+            <div>
+              No matching rows found
+            </div>
+          )}
 
           {rows.length > 0 && (
             <table className="mt-4 border-collapse border">
@@ -71,6 +92,7 @@ export default function Home() {
             </table>
           )}
 
+
           {sql && (
             <details className="mt-4">
               <summary className="cursor-pointer text-sm text-zinc-400">
@@ -79,6 +101,14 @@ export default function Home() {
               <pre className="mt-2 overflow-x-auto bg-zinc-900 p-3 text-sm text-green-400">
                 {sql}
               </pre>
+              <pre>
+                {plan && (
+                  <div className="mt-3 text-xs text-zinc-400">
+                    Est. Cost: {plan.cost} · Est. Rows: {plan.estimatedRows} · Node: {plan.nodeType}
+                  </div>
+                )}
+              </pre>
+
             </details>
           )}
         </div>
